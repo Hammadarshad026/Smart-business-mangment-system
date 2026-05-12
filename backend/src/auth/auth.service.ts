@@ -1,13 +1,9 @@
-import {
-  BadRequestException,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { User } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
-import { RegisterDto } from './dto/register.dto';
 
 @Injectable()
 export class AuthService {
@@ -16,41 +12,12 @@ export class AuthService {
     private readonly jwtService: JwtService,
   ) {}
 
-  async register(dto: RegisterDto) {
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email: dto.email },
-    });
-
-    if (existingUser) {
-      throw new BadRequestException('Email already in use');
-    }
-
-    const hashedPassword = await bcrypt.hash(dto.password, 10);
-
-    const user = await this.prisma.user.create({
-      data: {
-        email: dto.email,
-        password: hashedPassword,
-        firstName: dto.firstName,
-        lastName: dto.lastName,
-        role: dto.role,
-        employeeProfile: {
-          create: {
-            dateOfJoining: new Date(),
-          },
-        },
-      },
-    });
-
-    return this.issueTokens(user.id, user.email, user.role);
-  }
-
   async login(dto: LoginDto) {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
     });
 
-    if (!user) {
+    if (!user || user.deletedAt || !user.isActive) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -60,13 +27,13 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    return this.issueTokens(user.id, user.email, user.role);
+    return this.issueTokens(user);
   }
 
   async refresh(userId: string, refreshToken: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
 
-    if (!user?.refreshTokenHash) {
+    if (!user?.refreshTokenHash || user.deletedAt || !user.isActive) {
       throw new UnauthorizedException('Refresh token not found');
     }
 
@@ -79,7 +46,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid refresh token');
     }
 
-    return this.issueTokens(user.id, user.email, user.role);
+    return this.issueTokens(user);
   }
 
   async logout(userId: string) {
@@ -91,8 +58,8 @@ export class AuthService {
     return { message: 'Logged out successfully' };
   }
 
-  private async issueTokens(userId: string, email: string, role: string) {
-    const payload = { sub: userId, email, role };
+  private async issueTokens(user: User) {
+    const payload = { sub: user.id, email: user.email, role: user.role };
     const accessTtl = Number(process.env.JWT_ACCESS_EXPIRES_IN_SECONDS ?? 900);
     const refreshTtl = Number(
       process.env.JWT_REFRESH_EXPIRES_IN_SECONDS ?? 604800,
@@ -112,7 +79,7 @@ export class AuthService {
     const refreshTokenHash = await bcrypt.hash(refreshToken, 10);
 
     await this.prisma.user.update({
-      where: { id: userId },
+      where: { id: user.id },
       data: { refreshTokenHash },
     });
 
@@ -120,7 +87,13 @@ export class AuthService {
       accessToken,
       refreshToken,
       tokenType: 'Bearer',
-      user: { userId, email, role },
+      user: {
+        userId: user.id,
+        email: user.email,
+        role: user.role,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
     };
   }
 }
