@@ -1,16 +1,16 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { Prisma } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { ListQueryDto } from '../common/dto/list-query.dto';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateUserDto } from './dto/create-user.dto';
-import { UpdateUserDto } from './dto/update-user.dto';
+import { CreateEmployeeDto } from './dto/create-employee.dto';
+import { UpdateEmployeeDto } from './dto/update-employee.dto';
 
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(dto: CreateUserDto) {
+  async createEmployee(dto: CreateEmployeeDto) {
     const existing = await this.prisma.user.findUnique({
       where: { email: dto.email },
     });
@@ -18,7 +18,7 @@ export class UsersService {
       throw new BadRequestException('Email already exists');
     }
 
-    const password = await bcrypt.hash(dto.password, 10);
+    const password = await bcrypt.hash(dto.temporaryPassword, 10);
 
     return this.prisma.user.create({
       data: {
@@ -26,7 +26,7 @@ export class UsersService {
         password,
         firstName: dto.firstName,
         lastName: dto.lastName,
-        role: dto.role,
+        role: Role.EMPLOYEE,
         employeeProfile: {
           create: {
             dateOfJoining: new Date(),
@@ -40,15 +40,23 @@ export class UsersService {
             department: true,
           },
         },
+        _count: {
+          select: {
+            assignedTasks: true,
+            attendanceRecords: true,
+            leaveRequests: true,
+          },
+        },
       },
     });
   }
 
-  async findAll(query: ListQueryDto) {
+  async findAll(query: ListQueryDto, role?: Role) {
     const { page, limit, search, sortBy, sortOrder } = query;
     const skip = (page - 1) * limit;
     const where: Prisma.UserWhereInput = {
       deletedAt: null,
+      role,
       OR: search
         ? [
             { email: { contains: search, mode: 'insensitive' } },
@@ -64,6 +72,13 @@ export class UsersService {
         include: {
           employeeProfile: {
             include: { department: true },
+          },
+          _count: {
+            select: {
+              assignedTasks: true,
+              attendanceRecords: true,
+              leaveRequests: true,
+            },
           },
         },
         skip,
@@ -95,16 +110,23 @@ export class UsersService {
         employeeProfile: {
           include: { department: true },
         },
+        _count: {
+          select: {
+            assignedTasks: true,
+            attendanceRecords: true,
+            leaveRequests: true,
+          },
+        },
       },
     });
   }
 
-  async update(id: string, dto: UpdateUserDto) {
+  async update(id: string, dto: UpdateEmployeeDto) {
     const data: Prisma.UserUpdateInput = {
       email: dto.email,
       firstName: dto.firstName,
       lastName: dto.lastName,
-      role: dto.role,
+      isActive: dto.isActive,
       employeeProfile: dto.departmentId
         ? {
             upsert: {
@@ -130,6 +152,13 @@ export class UsersService {
       include: {
         employeeProfile: {
           include: { department: true },
+        },
+        _count: {
+          select: {
+            assignedTasks: true,
+            attendanceRecords: true,
+            leaveRequests: true,
+          },
         },
       },
     });
@@ -170,6 +199,14 @@ export class UsersService {
         user: true,
         department: true,
       },
+    });
+  }
+
+  async changePassword(userId: string, newPassword: string) {
+    const password = await bcrypt.hash(newPassword, 10);
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { password },
     });
   }
 }

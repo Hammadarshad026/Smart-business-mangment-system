@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma, Role, TaskStatus } from '@prisma/client';
 import { ListQueryDto } from '../common/dto/list-query.dto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -67,6 +67,16 @@ export class TasksService {
   }
 
   updateStatus(id: string, status: TaskStatus) {
+    return this.prisma.task.update({ where: { id }, data: { status } });
+  }
+
+  async updateStatusForEmployee(id: string, employeeId: string, status: TaskStatus) {
+    const task = await this.prisma.task.findUnique({ where: { id } });
+
+    if (!task || task.assigneeId !== employeeId) {
+      throw new ForbiddenException('Task update is not allowed');
+    }
+
     return this.prisma.task.update({ where: { id }, data: { status } });
   }
 }

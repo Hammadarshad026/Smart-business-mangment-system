@@ -24,7 +24,7 @@ import { TasksService } from './tasks.service';
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 
-  @Roles(Role.ADMIN, Role.MANAGER)
+  @Roles(Role.ADMIN)
   @Post()
   create(@CurrentUser() user: RequestUser, @Body() dto: CreateTaskDto) {
     return this.tasksService.create(user.sub, dto);
@@ -35,11 +35,13 @@ export class TasksController {
     return this.tasksService.findAll(query, user);
   }
 
+  @Roles(Role.ADMIN)
   @Patch(':id')
   update(@Param('id') id: string, @Body() dto: UpdateTaskDto) {
     return this.tasksService.update(id, dto);
   }
 
+  @Roles(Role.ADMIN)
   @Patch(':id/status')
   updateStatus(@Param('id') id: string, @Body('status') status: TaskStatus) {
     return this.tasksService.updateStatus(id, status);

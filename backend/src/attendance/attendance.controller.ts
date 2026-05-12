@@ -1,23 +1,19 @@
-import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { ListQueryDto } from '../common/dto/list-query.dto';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RequestUser } from '../common/types/request-user.type';
-import { MarkAttendanceDto } from './dto/mark-attendance.dto';
+import { RolesGuard } from '../common/guards/roles.guard';
 import { AttendanceService } from './attendance.service';
+import { AttendanceQueryDto } from './dto/attendance-query.dto';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('attendance')
 export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
 
-  @Post('mark')
-  mark(@CurrentUser() user: RequestUser, @Body() dto: MarkAttendanceDto) {
-    return this.attendanceService.markAttendance(user.sub, dto);
-  }
-
+  @Roles(Role.ADMIN)
   @Get()
-  findAll(@CurrentUser() user: RequestUser, @Query() query: ListQueryDto) {
-    return this.attendanceService.findAll(query, user.role, user.sub);
+  findAll(@Query() query: AttendanceQueryDto) {
+    return this.attendanceService.getDailyAttendance(query);
   }
 }
